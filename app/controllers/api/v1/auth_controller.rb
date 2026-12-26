@@ -69,10 +69,12 @@ class Api::V1::AuthController < ApplicationController
 
   # Helper method to construct the callback URL based on the request environment
   def callback_url
-    uri = URI.parse(request.url)
-    uri.path = "/api/v1/auth/callback"
-    uri.query = nil
-    uri.to_s
+    ENV.fetch("APS_CALLBACK_URL") do
+      uri = URI.parse(request.url)
+      uri.path = "/api/v1/auth/callback"
+      uri.query = nil
+      uri.to_s
+    end
   end
 
   def validate_token
