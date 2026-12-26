@@ -6,6 +6,7 @@ class ApplicationController < ActionController::API
   rescue_from ApsErrors::RateLimited,  with: :aps_rate_limited
   rescue_from ApsErrors::Unauthorized, with: :aps_unauthorized
   rescue_from ApsErrors::ServerError,  with: :aps_server_error
+  rescue_from ApsErrors::ConnectionError, with: :aps_server_error
 
   private
 

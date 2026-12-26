@@ -1,6 +1,6 @@
 # APS Viewer API
 
-A Ruby on Rails API backend for the APS Viewer application. Handles Autodesk Platform Services (APS) authentication, session management, and data access for browsing ACC hubs, projects, folders and files. Generates shareable links for 3D models that can be viewed without an Autodesk account.
+A Ruby on Rails API backend for the APS Viewer application. Handles Autodesk Platform Services (APS) authentication, session management, and data access for browsing ACC hubs, projects, folders and files. Public share links are disabled in this release.
 
 ## Related Repositories
 
@@ -74,14 +74,14 @@ bundle install
 
 **3. Configure environment variables**
 ```bash
-cp .env.example .env
+cp .env.sample .env
 ```
 
 Fill in your values in `.env`:
 ```bash
 APS_CLIENT_ID=your_aps_client_id
 APS_CLIENT_SECRET=your_aps_client_secret
-APS_SCOPE=data:read data:write data:create bucket:read viewables:read user-profile:read
+APS_SCOPE=data:read viewables:read user-profile:read account:read
 APS_BASE_URL=https://developer.api.autodesk.com
 FRONTEND_URL=http://localhost:4200
 DATABASE_URL=postgresql://localhost/aps_viewer_api_development
@@ -133,10 +133,7 @@ API runs on `http://localhost:3000`.
 | GET | `/api/v1/hubs/:hub_id/projects/:project_id/folders` | List top folders | Yes |
 | GET | `/api/v1/projects/:project_id/folders/:folder_id/contents` | List folder contents | Yes |
 | GET | `/api/v1/projects/:project_id/items/:item_id/versions` | List item versions | Yes |
-| POST | `/api/v1/translate` | Trigger model translation | Yes |
 | GET | `/api/v1/translate/:urn/status` | Check translation status | Yes |
-| POST | `/api/v1/share` | Create share link | Yes |
-| GET | `/viewer/:token` | View shared model | No |
 
 ---
 
@@ -207,3 +204,19 @@ docker compose exec api bundle exec rails test
 ```
 
 > Unit and integration tests are planned for a future release.
+
+## Production deployment
+
+Build (needs a GitHub token with read access to `mgen-india/aps_client`):
+
+```bash
+GH_TOKEN=... docker build --platform linux/amd64 --secret id=gh_token,env=GH_TOKEN -t aps-viewer-api .
+```
+
+Environment: `SECRET_KEY_BASE`, `DATABASE_URL`, `APS_CLIENT_ID`, `APS_CLIENT_SECRET`, `APS_SCOPE`,
+`APS_CALLBACK_URL`, `FRONTEND_URL`, `FRONTEND_ADMIN_URL` (see `.env.sample`). `RAILS_ENV=production` is set in the image.
+
+1. Run `bin/rails db:prepare` once per release, before starting the server: the image does not migrate on start.
+2. Register `APS_CALLBACK_URL` on the APS app.
+3. Terminate TLS in front of the web container. Do not expose the API container publicly.
+4. Health check: `GET /health` on the API, `GET /api/health` through the web container.

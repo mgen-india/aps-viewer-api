@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM ruby:4.0-slim
 
 RUN apt-get update -qq && \
@@ -14,7 +15,8 @@ WORKDIR /app
 
 # Install gems
 COPY Gemfile Gemfile.lock ./
-RUN bundle install
+RUN --mount=type=secret,id=gh_token \
+    BUNDLE_GITHUB__COM="x-access-token:$(cat /run/secrets/gh_token)" bundle install
 
 # Copy app (will be overridden by volume mount)
 COPY . .

@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM ruby:4.0-slim AS builder
 
 RUN apt-get update -qq && \
@@ -13,9 +14,13 @@ RUN apt-get update -qq && \
 WORKDIR /app
 COPY Gemfile Gemfile.lock ./
 
-RUN bundle config set --local deployment 'true' && \
+# The GitHub token is a build secret: it exists only for this RUN step.
+# Bundler's git cache and .git folders can keep the URL, so delete them here.
+RUN --mount=type=secret,id=gh_token,required=true \
+    bundle config set --local deployment 'true' && \
     bundle config set --local without 'development test' && \
-    bundle install --jobs 4 --retry 3
+    BUNDLE_GITHUB__COM="x-access-token:$(cat /run/secrets/gh_token)" bundle install --jobs 4 --retry 3 && \
+    rm -rf vendor/bundle/ruby/*/cache vendor/bundle/ruby/*/bundler/gems/*/.git
 
 COPY . .
 
@@ -32,6 +37,7 @@ RUN groupadd --system rails && \
     useradd --system --gid rails --home /app --shell /bin/bash rails
 
 WORKDIR /app
+ENV RAILS_ENV=production
 
 COPY --from=builder /usr/local/bundle /usr/local/bundle
 COPY --from=builder --chown=rails:rails /app /app
