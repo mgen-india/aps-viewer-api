@@ -1,9 +1,10 @@
 GIT
   remote: https://github.com/mgen-india/aps_client.git
-  revision: b36aee93d384d27751553624ed869b5e0ab5c348
-  tag: v0.1.5
+  revision: 6989b5d955fcf053c32fa383d4d3f009566641e2
+  tag: v0.2.0
   specs:
-    aps_client (0.1.0)
+    aps_client (0.2.0)
+      base64
       rest-client
 
 GEM
@@ -411,7 +412,7 @@ CHECKSUMS
   activerecord (8.1.4.1) sha256=bd65599ca0b5d210937f835d42c7aff69d271741c75aab022730be6cbce67e87
   activestorage (8.1.4.1) sha256=0f4e2f114f3584723a80a2c089aacc6170e765a0b2c385c9782e26ed78f05c66
   activesupport (8.1.4.1) sha256=16ac4f341ca65c85a1fcdb8ac73f68891aae9e3c4a6f9c3a27daed8b00017ed7
-  aps_client (0.1.0)
+  aps_client (0.2.0)
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
   base64 (0.3.0) sha256=27337aeabad6ffae05c265c450490628ef3ebd4b67be58257393227588f5a97b
   bcrypt_pbkdf (1.1.2) sha256=c2414c23ce66869b3eb9f643d6a3374d8322dfb5078125c82792304c10b94cf6
