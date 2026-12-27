@@ -1,222 +1,100 @@
 # APS Viewer API
 
-A Ruby on Rails API backend for the APS Viewer application. Handles Autodesk Platform Services (APS) authentication, session management, and data access for browsing ACC hubs, projects, folders and files. Public share links are disabled in this release.
+Rails API for APS Viewer. It handles Autodesk (APS) sign-in and reads ACC hubs, projects, folders and files for the signed-in user. Intended for internal use.
 
-## Related Repositories
+Frontend: [aps-viewer-web](https://github.com/mgen-india/aps-viewer-web)
 
-| Repository | Description |
-|---|---|
-| [aps-viewer-api](https://github.com/unnikrishnannp0371/aps-viewer-api) | This repo — Rails API backend |
-| [aps-viewer-web](https://github.com/unnikrishnannp0371/aps-viewer-web) | Angular frontend |
-| [aps-viewer-deploy](https://github.com/unnikrishnannp0371/aps-viewer-deploy) | Docker & deployment config |
+**Stack:** Ruby 4.0.10, Rails 8.1, PostgreSQL 16, Puma, [aps_client](https://github.com/mgen-india/aps_client) (private gem).
 
----
+## Environment variables
 
-## Tech Stack
+Start from `.env.sample`. Never commit `.env`.
 
-| Technology | Version | Purpose |
+| Variable | Needed in | Purpose |
 |---|---|---|
-| Ruby | 4.0.2 | Runtime |
-| Ruby on Rails | 8.1.3 | API framework |
-| PostgreSQL | 16 | Database |
-| Puma | 8.0+ | Web server |
-| rest-client | latest | APS API communication |
-| rack-cors | latest | Cross-origin request handling |
-| Docker | latest | Containerization |
+| `APS_CLIENT_ID` | all | APS app client ID |
+| `APS_CLIENT_SECRET` | all | APS app client secret |
+| `APS_SCOPE` | all | `data:read viewables:read user-profile:read account:read`. Keep it read-only: the token reaches the browser |
+| `APS_BASE_URL` | optional | Default `https://developer.api.autodesk.com` |
+| `APS_CALLBACK_URL` | all | `<web URL>/api/v1/auth/callback`, registered on the APS app |
+| `FRONTEND_URL` | all | Web URL, used for CORS |
+| `FRONTEND_ADMIN_URL` | all | Where to land after sign-in: `<web URL>/admin` |
+| `SECRET_KEY_BASE` | production | `openssl rand -hex 64`, different per environment |
+| `DATABASE_URL` | production | `postgresql://user:password@host:5432/dbname` |
+| `RAILS_LOG_LEVEL` | optional | Default `info` |
 
----
+## Local development without Docker
 
-## Prerequisites
-
-### With Docker (recommended)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop)
-- Clone all three repos and follow setup in [aps-viewer-deploy](https://github.com/unnikrishnannp0371/aps-viewer-deploy)
-
-### Without Docker
-- Ruby 4.0.2
-- Bundler
-- PostgreSQL 16+
-- APS credentials from [aps.autodesk.com](https://aps.autodesk.com/myapps)
-
----
-
-## Running with Docker (Recommended)
-
-Docker setup is managed from the deploy repository. Follow the setup guide there:
+Needs Ruby 4.0.10, PostgreSQL and a GitHub token with read access to `aps_client`.
 
 ```bash
-# Clone all three repos side by side
-mkdir aps-viewer && cd aps-viewer
-git clone https://github.com/unnikrishnannp0371/aps-viewer-api.git
-git clone https://github.com/unnikrishnannp0371/aps-viewer-web.git
-git clone https://github.com/unnikrishnannp0371/aps-viewer-deploy.git
-
-# Follow setup instructions in deploy repo
-cd aps-viewer-deploy
-```
-
-See [aps-viewer-deploy](https://github.com/unnikrishnannp0371/aps-viewer-deploy) for full Docker setup instructions.
-
----
-
-## Running without Docker
-
-**1. Clone the repo**
-```bash
-git clone https://github.com/unnikrishnannp0371/aps-viewer-api.git
-cd aps-viewer-api
-```
-
-**2. Install dependencies**
-```bash
+export BUNDLE_GITHUB__COM="x-access-token:<token>"
 bundle install
-```
-
-**3. Configure environment variables**
-```bash
 cp .env.sample .env
+bin/rails db:prepare
+bin/rails server
 ```
 
-Fill in your values in `.env`:
+The API runs on `http://localhost:3000`. When the web app runs with `ng serve`, set these in `.env`:
+
 ```bash
-APS_CLIENT_ID=your_aps_client_id
-APS_CLIENT_SECRET=your_aps_client_secret
-APS_SCOPE=data:read viewables:read user-profile:read account:read
-APS_BASE_URL=https://developer.api.autodesk.com
-FRONTEND_URL=http://localhost:4200
-DATABASE_URL=postgresql://localhost/aps_viewer_api_development
+APS_CALLBACK_URL="http://localhost:4200/api/v1/auth/callback"
+FRONTEND_URL="http://localhost:4200"
+FRONTEND_ADMIN_URL="http://localhost:4200/admin"
 ```
 
-**4. Set up the database**
+`Dockerfile.dev` builds the development image. It takes the token as the build secret `gh_token`. The Compose file that uses it is kept outside this repository.
+
+## Production
+
+Build the image. The token is a build secret and is not stored in the image.
+
 ```bash
-rails db:create
-rails db:migrate
+GH_TOKEN=<token> docker build --platform linux/amd64 \
+  --secret id=gh_token,env=GH_TOKEN -t aps-viewer-api .
 ```
 
-**5. Start the server**
-```bash
-rails s
-```
+On each release:
 
-API runs on `http://localhost:3000`.
+1. Set the variables above. `RAILS_ENV=production` is already set in the image.
+2. Run `bin/rails db:prepare`. The image does not migrate on start.
+3. Start the container. It listens on port 3000 over plain HTTP.
 
----
+The server must provide:
 
-## Environment Variables
+- **HTTPS.** The session cookie is `Secure`, so sign-in fails over plain HTTP.
+- **One hostname for web and API**, with `/api` routed to this container.
+- **No direct public access** to the API container or the database.
+- **Restricted access** (office or VPN IPs, or a password). The app does not check who may use it.
 
-| Variable | Description | Example |
+Health check: `GET /health` (or `GET /api/health` through the proxy) returns `ok`.
+
+The GitHub workflow `deploy.yml` does not build or push an image. Keep it disabled until the deployment target is decided.
+
+## Endpoints
+
+| Method | Path | Signed in |
 |---|---|---|
-| `APS_CLIENT_ID` | Autodesk app client ID | `abc123XYZ` |
-| `APS_CLIENT_SECRET` | Autodesk app client secret | `xyz789ABC` |
-| `APS_SCOPE` | OAuth permission scopes | `data:read data:write` |
-| `APS_BASE_URL` | Autodesk API base URL | `https://developer.api.autodesk.com` |
-| `FRONTEND_URL` | Where Angular is running | `http://localhost:4200` |
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@host/db` |
-| `SECRET_KEY_BASE` | Rails secret key | generate with `rails secret` |
-| `RAILS_MASTER_KEY` | Rails credentials key | from `config/master.key` |
+| GET | `/health`, `/api/health` | No |
+| GET | `/api/v1/auth/login`, `/api/v1/auth/callback`, `/api/v1/auth/status` | No |
+| POST | `/api/v1/auth/logout` | No |
+| GET | `/api/v1/auth/viewer-token` | Yes |
+| GET | `/api/v1/viewer/auth/:urn` | Yes |
+| GET | `/api/v1/hubs` | Yes |
+| GET | `/api/v1/hubs/:hub_id/projects` | Yes |
+| GET | `/api/v1/hubs/:hub_id/projects/:project_id/folders` | Yes |
+| GET | `/api/v1/projects/:project_id/folders/:folder_id/contents` | Yes |
+| GET | `/api/v1/projects/:project_id/items/:item_id/versions` | Yes |
+| GET | `/api/v1/translate/:urn/status` | Yes |
 
-> **Never commit your `.env` file** — it contains sensitive secrets.
+## ACC setup
 
----
+An ACC account admin adds the APS client ID once, under **Account Admin → Custom Integrations**. Without it, users do not see their hubs.
 
-## API Endpoints
-
-| Method | Endpoint | Description | Auth Required |
-|---|---|---|---|
-| GET | `/health` | Health check | No |
-| GET | `/api/v1/auth/login` | Initiate Autodesk OAuth | No |
-| GET | `/api/v1/auth/callback` | OAuth callback | No |
-| GET | `/api/v1/auth/status` | Check login status | No |
-| POST | `/api/v1/auth/logout` | Logout | Yes |
-| GET | `/api/v1/hubs` | List all hubs | Yes |
-| GET | `/api/v1/hubs/:hub_id/projects` | List projects in hub | Yes |
-| GET | `/api/v1/hubs/:hub_id/projects/:project_id/folders` | List top folders | Yes |
-| GET | `/api/v1/projects/:project_id/folders/:folder_id/contents` | List folder contents | Yes |
-| GET | `/api/v1/projects/:project_id/items/:item_id/versions` | List item versions | Yes |
-| GET | `/api/v1/translate/:urn/status` | Check translation status | Yes |
-
----
-
-## APS OAuth Callback URLs
-
-Add these in your [APS app settings](https://aps.autodesk.com/myapps):
-
-| Environment | Callback URL |
-|---|---|
-| Local (without Docker) | `http://localhost:3000/api/v1/auth/callback` |
-| Local (with Docker) | `http://localhost/api/v1/auth/callback` |
-| Production | `https://your-domain/api/v1/auth/callback` |
-
----
-
-## ACC Custom Integration
-
-For users to see their BIM360/ACC hubs, each client's ACC Account Admin must add this app as a Custom Integration:
-
-1. Log in to ACC at https://acc.autodesk.com
-2. Go to **Account Admin → Apps & Integrations → Custom Integrations**
-3. Click **Add Custom Integration**
-4. Enter the APS Client ID
-5. Select **BIM360 Account Administration** and **Document Management**
-6. Complete the wizard
-
-This is a one-time setup per ACC account. All users and projects under that account become accessible after provisioning.
-
----
-
-## Project Structure
-
-```
-aps-viewer-api/
-├── app/
-│   ├── controllers/
-│   │   └── api/v1/
-│   │       ├── auth_controller.rb
-│   │       ├── hubs_controller.rb
-│   │       ├── projects_controller.rb
-│   │       ├── folders_controller.rb
-│   │       ├── items_controller.rb
-│   │       ├── translations_controller.rb
-│   │       ├── shares_controller.rb
-│   │       └── viewer_controller.rb
-│   └── services/
-│       └── aps/
-│           └── base.rb
-├── config/
-│   ├── routes.rb
-│   └── database.yml
-├── Dockerfile                   ← Production Docker image
-├── Dockerfile.dev               ← Development Docker image
-└── bin/
-    └── docker-entrypoint.sh     ← Runs migrations on container start
-```
-
----
-
-## Running Tests
+## Checks
 
 ```bash
-# Without Docker
-bundle exec rails test
-
-# With Docker
-docker compose exec api bundle exec rails test
+bin/brakeman --no-pager
+bin/bundler-audit
+bin/rubocop
 ```
-
-> Unit and integration tests are planned for a future release.
-
-## Production deployment
-
-Build (needs a GitHub token with read access to `mgen-india/aps_client`):
-
-```bash
-GH_TOKEN=... docker build --platform linux/amd64 --secret id=gh_token,env=GH_TOKEN -t aps-viewer-api .
-```
-
-Environment: `SECRET_KEY_BASE`, `DATABASE_URL`, `APS_CLIENT_ID`, `APS_CLIENT_SECRET`, `APS_SCOPE`,
-`APS_CALLBACK_URL`, `FRONTEND_URL`, `FRONTEND_ADMIN_URL` (see `.env.sample`). `RAILS_ENV=production` is set in the image.
-
-1. Run `bin/rails db:prepare` once per release, before starting the server: the image does not migrate on start.
-2. Register `APS_CALLBACK_URL` on the APS app.
-3. Terminate TLS in front of the web container. Do not expose the API container publicly.
-4. Health check: `GET /health` on the API, `GET /api/health` through the web container.
